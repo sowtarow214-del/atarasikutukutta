@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Graffiti Guard: Definitive Edition</title>
+    <style>
+        :root { --p-color: #00ffaa; --e-color: #ff3366; --bg: #0d1117; --accent: #ffcc00; --xp-color: #3399ff; }
+        body { margin: 0; overflow: hidden; background: var(--bg); color: #fff; font-family: sans-serif; touch-action: none; }
+        canvas { display: block; position: absolute; top: 0; left: 0; z-index: 5; }
+        
+        /* 画面レイヤー */
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(13,17,23,0.98); z-index: 100; }
+        .hidden { display: none !important; }
+        
+        /* ステージ選択 */
+        #stage-container { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 20px; }
+        .stage-btn { width: 50px; height: 50px; background: #222; border: 2px solid var(--p-color); color: var(--p-color); border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .stage-btn.cleared { background: var(--p-color); color: #000; }
+
+        /* ゲームUI */
+        #game-ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+        #status-msg { width: 100%; background: rgba(0,255,170,0.2); color: var(--p-color); text-align: center; padding: 10px 0; font-weight: bold; font-size: 16px; border-bottom: 2px solid var(--p-color); }
+        
+        .ui-top { display: flex; justify-content: space-around; padding-top: 50px; }
+        .hp-box { width: 40%; text-align: center; }
+        .bar-bg { width: 100%; height: 12px; background: #111; border: 1px solid #444; border-radius: 6px; overflow: hidden; }
+        .bar-fill { width: 100%; height: 100%; transition: width 0.3s; }
+
+        /* 魔法ガイド */
+        #guide-panel { position: absolute; top: 130px; right: 15px; background: rgba(0,0,0,0.8); border: 1px solid #444; padding: 10px; border-radius: 8px; font-size: 12px; }
+        .guide-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+        .g-ico { width: 20px; height: 20px; border: 1px solid #fff; display: flex; align-items: center; justify-content: center; border-radius: 3px; }
+
+        /* XP / LV */
+        #xp-area { position: absolute; top: 130px; left: 15px; font-weight: bold; color: var(--xp-color); }
+        .xp-bar-bg { width: 120px; height: 6px; background: #111; border: 1px solid var(--xp-color); margin-top: 4px; }
+        #xp-bar-fill { height: 100%; background: var(--xp-color); width: 0%; }
+
+        #mana-area { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); text-align: center; }
+        #upgrade-panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #000; border: 3px solid var(--xp-color); padding: 25px; z-index: 200; pointer-events: auto; border-radius: 15px; text-align: center; }
+        .up-btn { display: block; width: 100%; padding: 12px; margin: 10px 0; background: #111; border: 1px solid var(--xp-color); color: #fff; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div id="screen-home" class="screen">
+    <h1 style="color:var(--p-color); font-size: 40px;">GRAFFITI GUARD</h1>
+    <button class="stage-btn" style="width:180px; height:auto; padding:15px;" onclick="UI.goStageSelect()">START GAME</button>
+</div>
+
+<div id="screen-stages" class="screen hidden">
+    <h2 style="color:var(--p-color)">SELECT STAGE</h2>
+    <div id="stage-container"></div>
+    <button onclick="UI.goHome()" style="margin-top:20px; background:none; color:#666; border:none;">BACK</button>
+</div>
+
+<div id="game-ui" class="hidden">
+    <div id="status-msg">準備完了！図形を描いてください</div>
+    
+    <div class="ui-top">
+        <div class="hp-box">
+            <div class="bar-bg"><div id="p-hp-bar" class="bar-fill" style="background:var(--p-color)"></div></div>
+            <div style="font-size:12px; margin-top:5px;">MY BASE: <span id="p-hp-num">100</span></div>
+        </div>
+        <div class="hp-box">
+            <div class="bar-bg"><div id="e-hp-bar" class="bar-fill" style="background:var(--e-color)"></div></div>
+            <div style="font-size:12px; margin-top:5px;">ENEMY: <span id="e-hp-num">100</span></div>
+        </div>
+    </div>
+
+    <div id="xp-area">
+        LV.<span id="player-lv">1</span>
+        <div class="xp-bar-bg"><div id="xp-bar-fill"></div></div>
+        <div style="font-size:10px; margin-top:2px;">XP: <span id="player-xp">0</span> / <span id="next-xp">100</span></div>
+    </div>
+
+    <div id="guide-panel">
+        <div style="color:var(--accent); margin-bottom:5px; font-weight:bold;">GUIDE</div>
+        <div class="guide-item"><div class="g-ico">○</div><span>歩兵 (40)</span></div>
+        <div class="guide-item"><div class="g-ico">｜</div><span>重装 (60)</span></div>
+        <div class="guide-item"><div class="g-ico">Λ</div><span>突撃 (50)</span></div>
+        <div class="guide-item"><div class="g-ico">ー</div><span>雷撃 (80)</span></div>
+    </div>
+
+    <div id="upgrade-panel" class="hidden">
+        <h2 style="color:var(--xp-color); margin-top:0;">LEVEL UP!</h2>
+        <button class="up-btn" onclick="applyUpgrade('manaMax')">マナ上限 +25</button>
+        <button class="up-btn" onclick="applyUpgrade('manaRegen')">リロード速度 UP</button>
+        <button class="up-btn" onclick="applyUpgrade('fortify')">基地修復・強化</button>
+    </div>
+
+    <div id="mana-area">
+        <div style="font-size:14px; color:var(--accent); font-weight:bold; margin-bottom:5px;">MANA: <span id="mana-num">100</span></div>
+        <div style="width:220px; height:12px; border:1px solid #fff; border-radius:6px; overflow:hidden;">
+            <div id="energy-bar" style="width:100%; height:100%; background:var(--accent)"></div>
+        </div>
+    </div>
+</div>
+
+<script src="stage_data.js"></script>
+<script src="systems.js"></script>
+<script src="ai_logic.js"></script>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize); resize();
+
+const Game = {
+    state: "HOME", pHP: 100, pMaxHP: 100, eHP: 100, eMaxHP: 100,
+    energy: 100, energyMax: 100, energyRegen: 0.15,
+    xp: 0, lv: 1, nextXp: 100, units: [], obstacles: [], path: [], isDrawing: false,
+    currentStage: 1, enemyBuildTimer: 0,
+    launch: (n) => {
+        hideScreens(); document.getElementById('game-ui').classList.remove('hidden');
+        const config = getStageConfig(n);
+        Game.state = "PLAYING"; Game.currentStage = n;
+        Game.pHP = Game.pMaxHP; Game.eHP = config.enemyHP; Game.eMaxHP = config.enemyHP;
+        Game.energy = Game.energyMax; Game.units = []; Game.obstacles = config.obstacles;
+        Game.enemyBuildTimer = 0;
+        updateStatus("作戦開始！敵陣を突破せよ");
+    }
+};
+
+const UI = {
+    goHome: () => { hideScreens(); document.getElementById('screen-home').classList.remove('hidden'); Game.state = "HOME"; },
+    goStageSelect: () => { hideScreens(); document.getElementById('screen-stages').classList.remove('hidden'); renderStageButtons(); }
+};
+function hideScreens() { document.querySelectorAll('.screen, #game-ui').forEach(s => s.classList.add('hidden')); }
+function updateStatus(txt) { document.getElementById('status-msg').innerText = txt; }
+
+function loop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if(Game.state === "PLAYING") {
+        updateGameLogic(Game);
+        drawGame(ctx, Game);
+        syncUI();
+        if(Game.eHP <= 0) { Game.state = "WIN"; finishStage(true); }
+        if(Game.pHP <= 0) { Game.state = "LOSE"; finishStage(false); }
+    }
+    requestAnimationFrame(loop);
+}
+
+function syncUI() {
+    document.getElementById('p-hp-bar').style.width = (Game.pHP/Game.pMaxHP*100) + "%";
+    document.getElementById('p-hp-num').innerText = Math.ceil(Game.pHP);
+    document.getElementById('e-hp-bar').style.width = (Game.eHP/Game.eMaxHP*100) + "%";
+    document.getElementById('e-hp-num').innerText = Math.ceil(Game.eHP);
+    document.getElementById('energy-bar').style.width = (Game.energy/Game.energyMax*100) + "%";
+    document.getElementById('mana-num').innerText = Math.floor(Game.energy) + " / " + Math.floor(Game.energyMax);
+    document.getElementById('player-lv').innerText = Game.lv;
+    document.getElementById('player-xp').innerText = Game.xp;
+    document.getElementById('next-xp').innerText = Game.nextXp;
+    document.getElementById('xp-bar-fill').style.width = (Game.xp/Game.nextXp*100) + "%";
+}
+
+function drawGame(ctx, game) {
+    // 基地描画
+    ctx.fillStyle = '#00ffaa'; ctx.fillRect(0, canvas.height/2-60, 40, 120);
+    ctx.fillStyle = '#ff3366'; ctx.fillRect(canvas.width-40, canvas.height/2-60, 40, 120);
+    // 障害物
+    game.obstacles.forEach(o => {
+        ctx.fillStyle = o.type === 'rock' ? "#444" : "rgba(255, 51, 102, 0.4)";
+        ctx.fillRect(o.x - o.w/2, o.y - o.h/2, o.w, o.h);
+    });
+    // ユニット
+    game.units.forEach(u => {
+        ctx.fillStyle = u.side === 'player' ? '#00ffaa' : '#ff3366';
+        ctx.beginPath(); ctx.arc(u.x, u.y, u.type==='tank'?10:7, 0, Math.PI*2); ctx.fill();
+    });
+    // 描画線
+    if(game.isDrawing && game.path.length > 1) {
+        ctx.beginPath(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+        ctx.moveTo(game.path[0].x, game.path[0].y);
+        game.path.forEach(p => ctx.lineTo(p.x, p.y)); ctx.stroke();
+    }
+}
+
+const getXY = e => {
+    const x = e.touches ? e.touches[0].clientX : e.clientX;
+    const y = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x, y };
+};
+
+canvas.addEventListener('pointerdown', e => {
+    if(Game.state === "PLAYING" && document.getElementById('upgrade-panel').classList.contains('hidden')) {
+        Game.isDrawing = true; Game.path = [getXY(e)];
+    }
+});
+window.addEventListener('pointermove', e => { if(Game.isDrawing) Game.path.push(getXY(e)); });
+window.addEventListener('pointerup', () => {
+    if(!Game.isDrawing) return;
+    Game.isDrawing = false;
+    const spell = identifySpell(Game.path);
+    if(spell === 'CIRCLE' && Game.energy >= 40) { Game.energy -= 40; spawnUnit(Game, 'player', 'normal'); updateStatus("歩兵を召喚！"); }
+    else if(spell === 'V-LINE' && Game.energy >= 60) { Game.energy -= 60; spawnUnit(Game, 'player', 'tank'); updateStatus("重装兵を召喚！"); }
+    else if(spell === 'TRIANGLE' && Game.energy >= 50) { Game.energy -= 50; spawnUnit(Game, 'player', 'fast'); updateStatus("突撃兵を召喚！"); }
+    else if(spell === 'H-LINE' && Game.energy >= 80) { 
+        Game.energy -= 80; updateStatus("雷撃魔法発動！");
+        Game.units.forEach(u => { if(u.side === 'enemy') u.life -= (20 + Game.lv*2); });
+    } else { updateStatus("マナが足りないか、図形が不明です"); }
+    Game.path = [];
+});
+window.onload = loop;
+</script>
+</body>
+</html>
